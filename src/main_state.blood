@@ -41,6 +41,10 @@ pub struct PanelSessionState {
     pub spotlight_owns_cmd_space: bool = false
     /// Accessibility trust and packed Camera/Calendar TCC bits as Settings last read them.
     pub ax_trusted: bool = false
+    pub ax_paste_ready: bool = false
+    pub ax_snippets_retry: bool = false
+    pub ax_poll_ns: u64 = 0
+    pub ax_until_ns: u64 = 0
     pub perm_bits: u64 = 0
     /// Whether an OpenCode server password is stored, re-read on entering Settings and after a save or clear.
     pub oc_password_set: bool = false

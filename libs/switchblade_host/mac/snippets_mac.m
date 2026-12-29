@@ -456,7 +456,7 @@ static void snip_teardown_on_main(void) {
         [[[NSWorkspace sharedWorkspace] notificationCenter] removeObserver:g_snip_ws_obs];
         g_snip_ws_obs = nil;
     }
-    if (g_snip_tap) {
+    if (g_snip_tap && CFMachPortIsValid(g_snip_tap)) {
         CGEventTapEnable(g_snip_tap, false);
     }
     if (g_snip_rl_src) {
@@ -472,9 +472,20 @@ static void snip_teardown_on_main(void) {
     snip_clear_buffer();
 }
 
+static bool snip_tap_ready(void) {
+    return g_snip_tap && CFMachPortIsValid(g_snip_tap) && CGEventTapIsEnabled(g_snip_tap) &&
+           g_snip_rl_src && CFRunLoopSourceIsValid(g_snip_rl_src);
+}
+
 static bool snip_install_on_main(void) {
-    if (g_snip_tap) return true;
-    if (switchblade_desktop_is_headless() || !AXIsProcessTrusted()) return false;
+    // Accessibility can authorize this tap even when Input Monitoring is off.
+    // Use the actual listen-only tap as the readiness check.
+    if (switchblade_desktop_is_headless() || !g2_can_post_events()) {
+        snip_teardown_on_main();
+        return false;
+    }
+    if (snip_tap_ready()) return true;
+    if (g_snip_tap || g_snip_rl_src) snip_teardown_on_main();
 
     CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) |
                        CGEventMaskBit(kCGEventLeftMouseDown) |
@@ -500,6 +511,10 @@ static bool snip_install_on_main(void) {
     g_snip_rl_src = src;
     CFRunLoopAddSource(CFRunLoopGetMain(), src, kCFRunLoopCommonModes);
     CGEventTapEnable(tap, true);
+    if (!snip_tap_ready()) {
+        snip_teardown_on_main();
+        return false;
+    }
 
     if (!g_snip_ws_obs) {
         NSNotificationCenter *wsnc = [[NSWorkspace sharedWorkspace] notificationCenter];
@@ -518,6 +533,11 @@ void switchblade_snippets_on_panel_visible(bool visible) {
     if (visible) {
         atomic_fetch_add_explicit(&g_snip_epoch, 1uLL, memory_order_acq_rel);
         atomic_store_explicit(&g_snip_panel_visible, true, memory_order_release);
+        // A tap can be invalidated between summons even if AX trust never
+        // changed. Reconcile it without re-encoding all rules on the hotkey path.
+        if (atomic_load(&g_snip_host) && [NSThread isMainThread] && !snip_tap_ready()) {
+            (void)snip_install_on_main();
+        }
         snip_clear_buffer();
     } else {
         atomic_store_explicit(&g_snip_panel_visible, false, memory_order_release);
@@ -556,7 +576,8 @@ uint64_t switchblade_mac_snippets_sync(uint64_t host, const uint8_t *tsv, uint64
         NSArray<SwitchbladeSnippetRule *> *rules = snip_parse_tsv(tsv, tsv_len);
         if (rules.count == 0u) {
             switchblade_snippets_shutdown();
-            return 0uLL;
+            // No eligible rules means that an inactive tap is already in sync.
+            return 1uLL;
         }
 
         pthread_mutex_lock(&g_snip_mu);
@@ -714,7 +735,7 @@ uint64_t switchblade_mac_snippets_apply(uint64_t host, const uint8_t *text, uint
         atomic_load_explicit(&g_snip_epoch, memory_order_acquire) != inflight.epoch) {
         return 0uLL;
     }
-    if (!AXIsProcessTrusted() || !CGPreflightPostEventAccess()) return 0uLL;
+    if (!g2_can_post_events()) return 0uLL;
 
     @autoreleasepool {
         if (!snip_target_is_safe(inflight.pid)) return 0uLL;

@@ -462,30 +462,6 @@ priv fn app_ax_primer_if_untrusted_image(mut st: LauncherState, host: HostHandle
     }
 }
 
-/// Close the primer once the grant arrived (Switchblade regained focus or was summoned).
-priv fn app_check_ax_primer(mut st: LauncherState, host: HostHandle, now_ns: u64) needs { Input } {
-    if st.is_live() {
-        let is_win_primer = st.overlay.card is PanelCard.AxPrimer { window_mgmt: true, .. }
-        let trusted = if is_win_primer { (host_permissions_status() & 3) == 1 } else { host_ax_is_trusted() }
-        if trusted {
-            let was_primer = st.overlay.card is PanelCard.AxPrimer { .. }
-            if !st.panel.ax_trusted || was_primer {
-                if !st.panel.ax_trusted { onb_on_ax_granted(mut st, now_ns) }
-                st.panel.ax_trusted = true
-                app_sync_snippet_expander(st, host)
-            }
-            if was_primer {
-                st.overlay.card = PanelCard.None
-                app_set_toast(mut st, if is_win_primer { "Accessibility enabled — ready to manage windows" } else { "Accessibility enabled — ready to paste" }, now_ns)
-            }
-        }
-    }
-}
-
-priv fn app_ax_primer_open_settings() needs { Input } {
-    host_open_accessibility_settings()
-}
-
 /// A key while a card or the shortcut recorder shows. `mac_keycode` is the hardware key; ⌘Q
 /// still quits from the primer.
 priv fn app_handle_card_key(mut st: LauncherState, mut vs: LauncherViewState, host: HostHandle, key: u32, mac_keycode: u32, mods: u32, now_ns: u64) needs { AppServices, std.sys.Fs, std.sys.Clock } {
@@ -497,7 +473,7 @@ priv fn app_handle_card_key(mut st: LauncherState, mut vs: LauncherViewState, ho
             } else if key == KEY_ESCAPE {
                 app_close_card(mut st)
             } else if key == KEY_RETURN {
-                app_ax_primer_open_settings()
+                app_request_accessibility(mut st, now_ns)
             }
         }
         PanelCard.OpenWith { .. } => app_open_with_key(mut st, host, key, mods, now_ns)
@@ -523,7 +499,7 @@ priv fn app_handle_card_click(mut st: LauncherState, host: HostHandle, px: f32, 
     }
     let primer = st.overlay.card is PanelCard.AxPrimer { .. }
     if primer && hit_test_ax_primer_btn(px, py) {
-        app_ax_primer_open_settings()
+        app_request_accessibility(mut st, now_ns)
     } else if (primer && hit_test_ax_primer_cancel(px, py)) || !hit_test_panel_card(st.overlay.card, px, py) {
         app_close_card(mut st)
     }

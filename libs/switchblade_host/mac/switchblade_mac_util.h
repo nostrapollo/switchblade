@@ -17,6 +17,12 @@
 #include <time.h>
 #include <unistd.h>
 
+// A negative Core Graphics preflight before the Accessibility grant can persist
+// for the life of the process. Keep the short circuit even on diagnostic paths.
+static inline bool g2_can_post_events(void) {
+    return AXIsProcessTrusted() && CGPreflightPostEventAccess();
+}
+
 static inline double g2_clamp01(double v) {
     return v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
 }

@@ -196,7 +196,7 @@ priv fn app_menu_items_on_focus(mut st: LauncherState, host: HostHandle, now_s: 
 priv fn app_menu_items_activate_selected(mut st: LauncherState, host: HostHandle, now_ns: u64) needs { AppServices, std.sys.Clock } {
     if st.live.menu_items.status is MenuItemsStatus.NeedsPermission {
         if st.platform.is_macos() {
-            host_open_accessibility_settings()
+            app_request_accessibility(mut st, now_ns)
         } else if st.is_live() {
             app_set_toast(mut st, "Menu access unavailable", now_ns)
         }

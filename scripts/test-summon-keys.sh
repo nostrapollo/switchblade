@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs tests/summon_keys_core_test.c against libs/switchblade_host/mac/summon_keys_core.h three
 # times: plain -O2, under AddressSanitizer + UndefinedBehaviorSanitizer, and under ThreadSanitizer.
-# Pure C, no AppKit: runs on macOS and Linux.
+# The C suite runs on macOS and Linux. macOS also runs native input lifecycle tests.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/summon-keys.XXXXXX")"
@@ -16,6 +16,9 @@ if [[ "$(uname -s)" == Darwin ]]; then
   "$CC" -fobjc-arc -Wall -Wextra -Werror -I"$ROOT/libs/switchblade_host/mac" -I"$ROOT/libs/ui/mac" \
     -framework Cocoa -framework IOKit "$ROOT/tests/hyperkey_mac_test.m" -o "$TMP/hyperkey"
   "$TMP/hyperkey"
+  "$CC" -fobjc-arc -Wall -Wextra -Werror -I"$ROOT/libs/switchblade_host/mac" -I"$ROOT/libs/ui/mac" \
+    -framework Cocoa -framework Carbon -framework ApplicationServices "$ROOT/tests/snippets_access_mac.m" -o "$TMP/snippets"
+  "$TMP/snippets"
 fi
 "$CC" "${WARN[@]}" -O1 -g -pthread -fsanitize=address,undefined -fno-sanitize-recover=all "$SRC" -o "$TMP/asan"
 "$TMP/asan"

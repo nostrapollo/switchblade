@@ -612,9 +612,8 @@ bool desktop_prepare_paste_target(
         fprintf(stderr, "switchblade: paste_back skipped (secure_event_input=1)\n");
         return false;
     }
-    if (!AXIsProcessTrusted() || !CGPreflightPostEventAccess()) {
-        fprintf(stderr, "switchblade: paste_back skipped (ax=%d post_event=%d)\n",
-                AXIsProcessTrusted() ? 1 : 0, CGPreflightPostEventAccess() ? 1 : 0);
+    if (!g2_can_post_events()) {
+        fprintf(stderr, "switchblade: paste_back skipped (event posting unavailable)\n");
         return false;
     }
 

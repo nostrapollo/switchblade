@@ -492,7 +492,7 @@ bool desktop_post_left_arrows(CGEventSourceRef src, pid_t target_pid, uint64_t c
 
 PasteDispatch desktop_paste_verified(SwitchbladeDesktop *d, pid_t pid, uint64_t seq, NSString *answer) {
     if (atomic_load(&d->visible) || !desktop_target_still_focused(pid) ||
-        !AXIsProcessTrusted() || !CGPreflightPostEventAccess()) return PasteCancelled;
+        !g2_can_post_events()) return PasteCancelled;
     if (desktop_can_type_unicode_inline(answer) && pasteboard_has_lazy_promises(NSPasteboard.generalPasteboard)) {
         CGEventSourceRef src = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
         if (!src) return PasteCancelled;
@@ -561,7 +561,7 @@ void switchblade_desktop_expand_snippet_for_pid(pid_t expected_pid, NSUInteger b
     if (!expanded_text || expanded_text.length == 0) return;
     SwitchbladeDesktop *d = desktop_current();
     if (!d || d->headless) return;
-    if (!AXIsProcessTrusted() || !CGPreflightPostEventAccess()) return;
+    if (!g2_can_post_events()) return;
 
     NSRunningApplication *front = [NSWorkspace sharedWorkspace].frontmostApplication;
     if (!front || front.terminated || front.processIdentifier == getpid()) return;

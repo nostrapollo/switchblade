@@ -388,7 +388,7 @@ priv fn onb_emit_permissions(mut vs: LauncherViewState, ax_trusted: bool, clip: 
         view_control_pill(mut vs, br, clip, RADIUS_INNER, 0, w)
         view_text(mut vs, br.offset(0.0, (br.h - 20.0) * 0.5).with_h(20.0), clip, "Open Accessibility Settings", size: TYPE_LABEL, weight: 2, align: 1, ink: w.ink())
     }
-    let note = if ax_trusted { "Switchblade can paste and expand snippets now." } else { "Optional. You can grant it later in Settings." }
+    let note = if ax_trusted { "Switchblade can paste now." } else { "Optional. You can grant it later in Settings." }
     dict_text(mut vs, ONB_COL_X, if ax_trusted { sy + 30.0 } else { ONB_AX_BTN_Y + ONB_AX_BTN_H + 26.0 }, ONB_COL_W, clip, note, size: TYPE_UI, ink: Ink.Faint)
 }
 
@@ -475,13 +475,13 @@ priv fn render_onboarding_view(mut vs: LauncherViewState, st: LauncherState, _op
     match step {
         OnbStep.Deploy => onb_emit_deploy(mut vs, st, st.panel.glass, full_clip)
         OnbStep.TryIt => onb_emit_try(mut vs, st.onboarding, full_clip)
-        OnbStep.Permissions => onb_emit_permissions(mut vs, st.panel.ax_trusted, full_clip)
+        OnbStep.Permissions => onb_emit_permissions(mut vs, st.panel.ax_paste_ready, full_clip)
         OnbStep.Personalize => onb_emit_personalize(mut vs, st, full_clip)
     }
     let pos = if ix + 1 >= n { OnbPagePos.Final } else { OnbPagePos.Step }
     let hints: Vec<FooterHint> = []
     if ix > 0 { hints.push(FooterHint { label: "Back", keys: if step is OnbStep.TryIt { ["⌘", "["] } else { ["←"] } }) }
-    hints.push(FooterHint { label: onb_primary_label(step, pos, st.panel.ax_trusted), keys: ["↵"], primary: true })
+    hints.push(FooterHint { label: onb_primary_label(step, pos, st.panel.ax_paste_ready), keys: ["↵"], primary: true })
     view_emit_footer(mut vs, FooterLeft { symbol: "switchblade.mark", label: onb_step_label(ix, linux), symbol_pt: 14.0 }, st.overlay.toast, hints, full_clip)
     false
 }
@@ -510,7 +510,7 @@ priv fn ui_onboarding_elements(st: LauncherState, mut els: Vec<UiElement>) needs
                 els.push(UiElement { ref_id: "onboarding:chip:${i + 1}", role: UiRole.Pill, label: onb_sample(i), rect: chips[i], selected: st.onboarding.query == onb_sample(i) })
             }
         }
-        OnbStep.Permissions => if !st.panel.ax_trusted {
+        OnbStep.Permissions => if !st.panel.ax_paste_ready {
             els.push(UiElement { ref_id: "onboarding:ax_btn", role: UiRole.Button, label: "Open Accessibility Settings", rect: onb_ax_btn_rect() })
         }
         OnbStep.Personalize => {

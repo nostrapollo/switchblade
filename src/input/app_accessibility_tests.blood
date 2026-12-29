@@ -1,0 +1,102 @@
+namespace switchblade
+
+test "the Accessibility prompt and paste diagnostics never query Core Graphics ahead of trust" {
+    provide { std.sys.Host } {
+        for file in ["desktop_chrome_mac.m", "desktop_mac.m", "desktop_ax_mac.m", "snippets_mac.m"] {
+            let source: str = std.sys.Fs.read_text("libs/switchblade_host/mac/${file}")?
+            assert source.contains("g2_can_post_events()")
+            assert !source.contains("CGRequestPostEventAccess(")
+            assert !source.contains("CGPreflightPostEventAccess(")
+        }
+    }
+}
+
+test "paste falls back before the grant and succeeds on the same launcher after System Settings hides it" {
+    provide { std.sys.Host, ClipboardSimStore, AppTest } { provide { Clipboard.Sim } {
+        let host = HostHandle { raw: 1 }
+        let st = test_launcher(ViewMode.Clipboard, false)
+        provide { Input.Untrusted } {
+            app_paste_back_text(mut st, host, "first", "clip", false, 1)
+            assert st.overlay.card is PanelCard.AxPrimer { .. }
+            app_request_accessibility(mut st, 2)
+            app_hide(mut st, host)
+            st.clipboard.recording = false
+            assert app_wait_ms_for(st, WaitActivity { any_active: false, has_toast: false }, 0, 2) <= 400
+            app_ax_tick(mut st, host, AX_POLL_NS + 2)
+            assert !st.panel.ax_paste_ready && st.panel.ax_poll_ns > 0
+        }
+        // No focus event or new launcher. A grant must never replay the copied text.
+        app_ax_tick(mut st, host, AX_POLL_NS * 2 + 2)
+        assert st.panel.ax_paste_ready && st.panel.ax_poll_ns == 0 && !st.visible
+        assert ClipboardSimControl.writes().len() == 1
+        st.visible = true
+        app_paste_back_text(mut st, host, "second", "clip", false, AX_POLL_NS * 3)
+        let writes = ClipboardSimControl.writes()
+        assert writes.len() == 2 && writes[0].tag == "text" && writes[0].value == "first"
+        assert writes[1].tag == "paste" && writes[1].value == "second" && !st.should_quit
+    } }
+}
+
+test "raw Settings trust cannot mask a later paste grant or a failed snippet listener" {
+    provide { AppTest } {
+        let st = test_launcher(ViewMode.Settings, false)
+        st.catalog.snippets = SnippetStore.demo()
+        let absent = HostHandle { raw: 0 }
+        let live = HostHandle { raw: 1 }
+        app_request_accessibility(mut st, 0)
+        app_refresh_permissions(mut st)
+        assert st.panel.ax_trusted && !st.panel.ax_paste_ready
+        app_update_ax_input(mut st, absent, AX_POLL_NS, true, false)
+        assert st.panel.ax_poll_ns > 0 && !st.panel.ax_paste_ready
+        // The mock accepts event posting, but a null host refuses tap installation.
+        app_ax_tick(mut st, absent, AX_POLL_NS * 2)
+        assert st.panel.ax_paste_ready && st.panel.ax_snippets_retry && st.panel.ax_poll_ns > 0
+        app_ax_tick(mut st, live, AX_POLL_NS * 3)
+        assert st.panel.ax_paste_ready && !st.panel.ax_snippets_retry && st.panel.ax_poll_ns == 0
+        provide { Input.Untrusted } { app_check_ax_primer(mut st, live, AX_POLL_NS * 4) }
+        assert !st.panel.ax_trusted && !st.panel.ax_paste_ready
+        app_check_ax_primer(mut st, live, AX_POLL_NS * 5)
+        assert st.panel.ax_trusted && st.panel.ax_paste_ready && !st.should_quit
+    }
+}
+
+test "an empty or disabled snippet set finishes onboarding without a listener" {
+    provide { AppTest } {
+        for disabled in [false, true] {
+            let st = test_launcher(ViewMode.Onboarding, false)
+            st.onboarding.ix = 2
+            if disabled {
+                st.catalog.snippets = SnippetStore.demo()
+                st.overrides.snippets_auto_expand_set = true
+                st.overrides.snippets_auto_expand = false
+            }
+            app_request_accessibility(mut st, 0)
+            app_ax_tick(mut st, HostHandle { raw: 0 }, AX_POLL_NS)
+            assert st.onb_step() is OnbStep.Personalize && st.onboarding.haptic_pending
+            assert st.panel.ax_poll_ns == 0 && !st.panel.ax_snippets_retry
+        }
+    }
+}
+
+test "denial times out without disabling a later focus refresh and synthetic runs never poll" {
+    provide { AppTest } {
+        let host = HostHandle { raw: 1 }
+        let st = test_launcher(ViewMode.Root, false)
+        provide { Input.Untrusted } {
+            app_request_accessibility(mut st, 0)
+            app_ax_tick(mut st, host, AX_REQUEST_NS)
+            assert st.panel.ax_poll_ns == 0 && !st.panel.ax_paste_ready && !st.should_quit
+        }
+        app_check_ax_primer(mut st, host, AX_REQUEST_NS + 1)
+        assert st.panel.ax_paste_ready
+        let demo = test_launcher(ViewMode.Onboarding, true)
+        app_request_accessibility(mut demo, 0)
+        assert demo.panel.ax_poll_ns == 0
+        for platform in [Platform.Windows, Platform.Linux] {
+            let other = test_launcher(ViewMode.Root, false)
+            other.platform = platform
+            app_request_accessibility(mut other, 0)
+            assert other.panel.ax_poll_ns == 0
+        }
+    }
+}

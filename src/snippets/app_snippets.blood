@@ -61,17 +61,18 @@ priv fn app_toggle_snippets_auto_expand(mut st: LauncherState, host: HostHandle,
         st.overrides.snippets_auto_expand = next
         st.overrides.snippets_auto_expand_set = true
     }
-    app_sync_snippet_expander(st, host)
+    app_sync_snippet_expander(mut st, host)
     app_commit_override_toggle(mut st, host, next, "Snippet auto-expand on", "Snippet auto-expand off", now_ns)
 }
 
 /// Sync global snippet auto-expansion rules (`""` pauses and tears down the mac tap or Windows
 /// UI Automation listeners). Windows is opt-in through `snippet_auto_expand_enabled`.
-priv fn app_sync_snippet_expander(st: LauncherState, host: HostHandle) needs { Input } {
+priv fn app_sync_snippet_expander(mut st: LauncherState, host: HostHandle) needs { Input } {
     if st.platform.is_macos() || st.platform.is_windows() {
         let enabled = snippet_auto_expand_enabled(st.platform, st.overrides)
         let tsv = if enabled { snippet_encode_expander_tsv(st.catalog.snippets) } else { "" }
-        let _ = host_snippets_sync(host, tsv)
+        let active = host_snippets_sync(host, tsv)
+        st.panel.ax_snippets_retry = st.platform.is_macos() && st.is_live() && tsv.len() > 0 && !active
     }
 }
 
@@ -96,7 +97,7 @@ priv fn app_poll_snippet_candidate(mut st: LauncherState, host: HostHandle) need
 priv fn app_commit_snippets(mut st: LauncherState, host: HostHandle, move next: SnippetStore, change: SnippetChange) -> bool needs { AppServices, std.sys.Fs } {
     if next.read_failed || (st.is_live() && !save_snippet_change(st.home, mut next, change)) { return false }
     st.catalog.snippets = next
-    app_sync_snippet_expander(st, host)
+    app_sync_snippet_expander(mut st, host)
     true
 }
 
@@ -123,13 +124,13 @@ priv fn app_reload_user_config(mut st: LauncherState, host: HostHandle) needs { 
             let prev = SnippetStore.encode_tsv(st.catalog.snippets)
             st.catalog.snippets = SnippetStore.decode_tsv(text)
             if SnippetStore.encode_tsv(st.catalog.snippets) != prev {
-                app_sync_snippet_expander(st, host)
+                app_sync_snippet_expander(mut st, host)
             }
         }
         ConfigRead.Failed => st.catalog.snippets.read_failed = true
         ConfigRead.Missing => if st.catalog.snippets.source is .Some || st.catalog.snippets.read_failed {
             st.catalog.snippets = SnippetStore.new()
-            app_sync_snippet_expander(st, host)
+            app_sync_snippet_expander(mut st, host)
         }
     }
     if st.mode is ViewMode.Snippets { app_refilter_snippets(mut st, Option<SnippetId>.None) }

@@ -280,8 +280,9 @@ pub fn app_boot(host: HostHandle, args: Vec<str>, options: CliOptions, reuse_hos
     if !offscreen {
         let _ = host_set_ui_scale(host, ui_scale_milli(st.overrides.ui_scale))
         app_oc_init(mut st, host)
-        st.panel.ax_trusted = !st.platform.is_macos() || host_ax_is_trusted()
-        app_sync_snippet_expander(st, host)
+        st.panel.ax_paste_ready = !st.platform.is_macos() || host_ax_is_trusted()
+        st.panel.ax_trusted = st.panel.ax_paste_ready
+        app_sync_snippet_expander(mut st, host)
         app_hyperkey_boot(mut st, host)
         if st.overrides.cmd_tab_switcher {
             let _ = host_set_cmd_tab_switcher(host, true)

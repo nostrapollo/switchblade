@@ -696,7 +696,7 @@ priv fn app_settings_activate(mut st: LauncherState, mut vs: LauncherViewState, 
         SettingRow.AutoUpdates => app_toggle_auto_updates(mut st, now_ns)
         SettingRow.CheckUpdates => app_check_updates(mut st, host, now_ns)
         SettingRow.SendFeedback => app_send_feedback(mut st, host, now_ns)
-        SettingRow.Accessibility => app_settings_request_perm(mut st, host, PermissionKind.Accessibility)
+        SettingRow.Accessibility => app_request_accessibility(mut st, now_ns)
         SettingRow.Camera => app_settings_request_perm(mut st, host, PermissionKind.Camera)
         SettingRow.Calendar => app_settings_request_perm(mut st, host, PermissionKind.Calendar)
         SettingRow.Contacts => if st.platform.is_windows() {

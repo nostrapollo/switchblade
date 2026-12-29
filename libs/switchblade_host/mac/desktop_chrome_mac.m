@@ -467,7 +467,7 @@ uint64_t switchblade_mac_open_calendar_settings(void) {
 }
 
 uint64_t switchblade_mac_ax_is_trusted(void) {
-    return (AXIsProcessTrusted() && CGPreflightPostEventAccess()) ? 1uLL : 0uLL;
+    return g2_can_post_events() ? 1uLL : 0uLL;
 }
 
 uint64_t desktop_open_pref_pane(NSString *spec) {
@@ -497,7 +497,8 @@ uint64_t switchblade_mac_open_accessibility_settings(void) {
         desktop_yield_window_for_system_ui();
         NSDictionary *opts = @{ (__bridge id)kAXTrustedCheckOptionPrompt: @YES };
         (void)AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts);
-        (void)CGRequestPostEventAccess();
+        // The AX prompt is asynchronous. Wait for trust before asking Core
+        // Graphics about posting, just as we do on the paste path.
         (void)desktop_open_pref_pane(@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
         return 1uLL;
     }

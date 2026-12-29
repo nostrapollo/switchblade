@@ -12,9 +12,6 @@ priv const ONB_SAMPLE_COUNT: u64 = 4
 /// The try-it chips: a date span, a percentage, a feeling, and a base conversion.
 priv const ONB_SAMPLES: [str; 4] = ["today - nov 2024", "15% of 240", "awkward silence", "255 in hex"]
 
-/// How often the Permissions step re-reads the Accessibility grant while it shows.
-priv const ONB_AX_POLL_NS: u64 = 400_000_000
-
 /// Most emoji the try-it answer shows in its row.
 priv const ONB_EMOJI_MAX: u64 = 6
 
@@ -281,7 +278,7 @@ priv fn onb_on_ax_granted(mut st: LauncherState, now_ns: u64) {
 
 /// Per-tick upkeep: re-read the Accessibility grant on the Permissions step and play a pending haptic.
 priv fn app_onboarding_tick(mut st: LauncherState, host: HostHandle, now_ns: u64) needs { AppServices } {
-    if st.onb_step() is OnbStep.Permissions && !st.panel.ax_trusted && st.is_live() && now_ns >= st.onboarding.ax_poll_ns + ONB_AX_POLL_NS {
+    if st.onb_step() is OnbStep.Permissions && !st.panel.ax_paste_ready && st.panel.ax_poll_ns == 0 && st.is_live() && now_ns >= st.onboarding.ax_poll_ns + AX_POLL_NS {
         st.onboarding.ax_poll_ns = now_ns
         app_check_ax_primer(mut st, host, now_ns)
     }
@@ -360,8 +357,8 @@ priv fn app_onboarding_click(mut st: LauncherState, mut vs: LauncherViewState, h
             OnbStep.TryIt => if hit_test_onb_chip(px, py) is .Some(ci) {
                 app_onboarding_set_query(mut st, onb_sample(ci), .Some(ci))
             }
-            OnbStep.Permissions => if !st.panel.ax_trusted && hit_test_onb_ax_btn(px, py) {
-                host_request_permission(host, PermissionKind.Accessibility)
+            OnbStep.Permissions => if !st.panel.ax_paste_ready && hit_test_onb_ax_btn(px, py) {
+                app_request_accessibility(mut st, now_ns)
             }
             OnbStep.Personalize => app_onboarding_personalize_click(mut st, mut vs, host, px, py, now_ns)
         }

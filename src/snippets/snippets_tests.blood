@@ -471,7 +471,7 @@ test "macOS global snippet expansion routes through the pending/take/apply ABI w
             "SNIP_KW_MAX_UTF16",
             "IsSecureEventInputEnabled()",
             "ax_is_password_manager_bundle",
-            "CGPreflightPostEventAccess()",
+            "g2_can_post_events()",
         ] {
             assert m.contains(needle)
         }

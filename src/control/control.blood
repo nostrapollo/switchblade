@@ -515,7 +515,7 @@ priv fn ctl_dispatch_live(
             if m.ok {
                 st.catalog.snippets = m.next
                 app_refresh_catalog_targets(mut st, host, now_ns)
-                app_sync_snippet_expander(st, host)
+                app_sync_snippet_expander(mut st, host)
                 if st.mode is ViewMode.Snippets { app_refilter_snippets(mut st, m.select_id) }
                 st.dirty = true
             }

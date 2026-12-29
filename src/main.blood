@@ -549,6 +549,7 @@ priv fn app_pump_frame(host: HostHandle, mut st: LauncherState, mut vs: Launcher
         if st.headless && !st.rt.headless_daemon && ev.t_ns > 0 { latest_t = ev.t_ns }
         app_dispatch_event(mut st, mut vs, host, ev, latest_t)
     }
+    app_ax_tick(mut st, host, latest_t)
     app_poll_snippet_candidate(mut st, host)
     app_sync_cmd_badges(mut st, latest_t)
     if !st.should_quit && st.visible && !st.panel.pending_show {

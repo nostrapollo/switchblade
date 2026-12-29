@@ -1,0 +1,62 @@
+/// Accessibility may be granted before Core Graphics can post keys or install
+/// the snippet listener. Re-check after an explicit request even when System
+/// Settings has focus and the launcher has already hidden.
+namespace switchblade
+
+priv const AX_POLL_NS: u64 = 400_000_000
+priv const AX_REQUEST_NS: u64 = 60_000_000_000
+
+priv fn app_request_accessibility(mut st: LauncherState, now_ns: u64) needs { Input } {
+    if !st.is_live() || !st.platform.is_macos() { return () }
+    st.panel.ax_poll_ns = now_ns + AX_POLL_NS
+    st.panel.ax_until_ns = now_ns + AX_REQUEST_NS
+    host_open_accessibility_settings()
+}
+
+priv fn app_ax_tick(mut st: LauncherState, host: HostHandle, now_ns: u64) needs { Input } {
+    if st.panel.ax_poll_ns == 0 || now_ns < st.panel.ax_poll_ns { return () }
+    if now_ns >= st.panel.ax_until_ns || st.should_quit {
+        st.panel.ax_poll_ns = 0
+        return ()
+    }
+    app_check_ax_primer(mut st, host, now_ns)
+}
+
+/// Settings and window management only need AX trust. Never use their cached
+/// grant to decide whether paste or typed snippet expansion has recovered.
+priv fn app_check_ax_primer(mut st: LauncherState, host: HostHandle, now_ns: u64) needs { Input } {
+    if !st.is_live() || !st.platform.is_macos() { return () }
+    let window = st.overlay.card is PanelCard.AxPrimer { window_mgmt: true, .. }
+    let paste = host_ax_is_trusted()
+    let needs_ax_only = window || st.mode is ViewMode.MenuItems || st.mode is ViewMode.Settings
+    let trusted = paste || (needs_ax_only && (host_permissions_status() & 3) == 1)
+    app_update_ax_input(mut st, host, now_ns, trusted, paste)
+    if st.overlay.card is PanelCard.AxPrimer { .. } && (if window { trusted } else { paste }) {
+        st.overlay.card = PanelCard.None
+        app_set_toast(mut st, if window { "Accessibility enabled — ready to manage windows" } else { "Accessibility enabled — ready to paste" }, now_ns)
+    }
+}
+
+priv fn app_update_ax_input(mut st: LauncherState, host: HostHandle, now_ns: u64, trusted: bool, paste: bool) needs { Input } {
+    if st.panel.ax_trusted != trusted {
+        st.panel.ax_trusted = trusted
+        st.dirty = true
+    }
+    let changed = st.panel.ax_paste_ready != paste
+    st.panel.ax_paste_ready = paste
+    if changed { st.dirty = true }
+    if changed && !paste {
+        // Drop buffered candidates and the old tap. Re-grant installs fresh rules.
+        let _ = host_snippets_sync(host, "")
+        st.panel.ax_snippets_retry = false
+    }
+    if paste && (changed || st.panel.ax_snippets_retry || st.panel.ax_poll_ns > 0) {
+        app_sync_snippet_expander(mut st, host)
+        if changed { onb_on_ax_granted(mut st, now_ns) }
+    }
+    if paste && !st.panel.ax_snippets_retry {
+        st.panel.ax_poll_ns = 0
+    } else if st.panel.ax_poll_ns > 0 {
+        st.panel.ax_poll_ns = now_ns + AX_POLL_NS
+    }
+}
